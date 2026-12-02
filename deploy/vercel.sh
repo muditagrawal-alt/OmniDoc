@@ -19,7 +19,7 @@ curl -fsS "$backend/api/health" >/dev/null || { echo "The server does not answer
 curl -fsS "$backend/_via/$OMNIDOC_PROXY_KEY/api/health" >/dev/null \
   || { echo "The server does not accept that OMNIDOC_PROXY_KEY" >&2; exit 1; }
 
-(cd frontend && npm ci --no-audit --no-fund && npm run build)
+(cd frontend && npm ci --no-audit --no-fund && VITE_HOSTED=1 VITE_ADMIN_EMAIL="${OMNIDOC_ADMIN_EMAILS:-muditagrawal03@gmail.com}" npm run build)
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

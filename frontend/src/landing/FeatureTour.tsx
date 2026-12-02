@@ -76,6 +76,7 @@ export default function FeatureTour() {
           <div className={styles.shots}>
             {TOUR.map((f, i) => (
               <motion.img key={f.image} src={f.image} alt="" width={1440} height={900} className={styles.shot}
+                loading="lazy" decoding="async" fetchPriority={i === 0 ? undefined : 'low'}
                 style={{ zIndex: i }} variants={SHOT} initial={false}
                 animate={i === active ? 'on' : i < active ? 'past' : 'next'}
                 transition={{ duration: 0.9, ease: EASE }} />

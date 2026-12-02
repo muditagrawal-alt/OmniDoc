@@ -16,6 +16,9 @@ import styles from './SignIn.module.css';
 
 interface SignInProps {
   methods: AuthMethods;
+  methodsLoading?: boolean;
+  backendError?: string | null;
+  onRetryConnection?: () => void;
   initialError?: string | null;
   /** A two-step ticket handed back by GitHub or Google sign-in */
   initialTicket?: string | null;
@@ -94,7 +97,7 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
  * e-mailed code; creating an account with a password or a passkey (no e-mail); "forgot password"
  * with a recovery code; the authenticator-app step; and the demo.
  */
-export function SignIn({ methods, initialError, initialTicket, initialStep, onBack, onSignedIn }: SignInProps) {
+export function SignIn({ methods, methodsLoading = false, backendError = null, onRetryConnection, initialError, initialTicket, initialStep, onBack, onSignedIn }: SignInProps) {
   const passkeys = !!methods.passkey && passkeysSupported();
   const canSignUp = passkeys || !!methods.password;
   const [step, setStep] = useState<Step>(initialTicket ? 'mfa' : initialStep === 'signup' && canSignUp ? 'signup' : 'start');
@@ -326,7 +329,22 @@ export function SignIn({ methods, initialError, initialTicket, initialStep, onBa
               </div>
             )}
             {!passkeys && !oauth && !methods.email && !methods.password && (
-              <p className={styles.sub}>No sign-in method is available here yet. Ask the server's administrator.</p>
+              methodsLoading ? (
+                <p className={styles.sub} role="status"><span className="spinner" /> Connecting to the OmniDoc server…</p>
+              ) : backendError ? (
+                <div className={styles.fields}>
+                  <p role="alert" className={styles.error}>
+                    Could not reach the OmniDoc server ({backendError}). Check that the backend server is online and try again.
+                  </p>
+                  {onRetryConnection && (
+                    <button type="button" className={`btn btn-secondary ${styles.submit}`} onClick={onRetryConnection}>
+                      Retry connection
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className={styles.sub}>No sign-in method is available here yet. Ask the server's administrator.</p>
+              )
             )}
             {methods.demo && (
               <div className={styles.demo}>

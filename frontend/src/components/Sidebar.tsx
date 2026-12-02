@@ -72,6 +72,8 @@ interface SidebarProps {
   onSignOut: () => void;
   /** A hosted server with accounts: the menu opens the account dialog instead of local profiles. */
   accountsMode?: boolean;
+  /** Shows the Admin tab (verified administrator account, or local non-restricted install). */
+  admin?: boolean;
   onOpenAccount?: () => void;
   /** Unread security notices and announcements (accounts only). */
   unreadNotices?: number;
@@ -102,6 +104,7 @@ export function Sidebar(props: SidebarProps) {
     onOpenProfile,
     onSignOut,
     accountsMode = false,
+    admin = false,
     onOpenAccount,
     documentCount,
   } = props;
@@ -121,7 +124,6 @@ export function Sidebar(props: SidebarProps) {
     return out;
   }, [chats, filter]);
 
-  const admin = !accountsMode || !!user?.admin;
   const nav: Array<{ key: View; label: string; icon: typeof MessageSquare; hint?: string }> = [
     { key: 'chat', label: 'Chat', icon: MessageSquare },
     { key: 'search', label: 'Search', icon: Search },

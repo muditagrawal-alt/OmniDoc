@@ -469,11 +469,13 @@ def library_owner(user_id: str) -> str:
 
 
 def is_admin(user_id: str) -> bool:
-    """An administrator: listed in OMNIDOC_ADMIN_EMAILS, or claimed the role with the server's setup code."""
+    """An administrator: listed in OMNIDOC_ADMIN_EMAILS, or (when none are set) claimed via setup code."""
     if not accounts_on():
         return False
     user = db.get_user(user_id) or {}
-    return accounts.is_admin(user.get("email")) or bool(user.get("is_admin"))
+    if accounts.admin_emails_configured():
+        return accounts.is_admin(user.get("email"))
+    return bool(user.get("is_admin"))
 
 
 def has_two_step(user_id: str) -> bool:
@@ -591,7 +593,10 @@ _PRIVATE_USER_FIELDS = ("totp_secret", "totp_last_step", "webauthn_handle", "is_
 def _public_user(user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """A user record without its secrets, as the app sees it."""
     user = dict(user or {})
-    admin = accounts.is_admin(user.get("email")) or bool(user.get("is_admin"))
+    if accounts_on() and accounts.admin_emails_configured():
+        admin = accounts.is_admin(user.get("email"))
+    else:
+        admin = accounts.is_admin(user.get("email")) or bool(user.get("is_admin"))
     user["has_password"] = bool(user.get("password_hash"))
     for key in _PRIVATE_USER_FIELDS:
         user.pop(key, None)
@@ -2785,8 +2790,8 @@ def admin_setup_code() -> str:
 
 
 def announce_setup_code() -> None:
-    """At start-up, while nobody has claimed the role, print the code to the server log (the operator's eyes only)."""
-    if accounts_on() and not db.list_admins():
+    """At start-up, while nobody has claimed the role and no admin e-mails are configured, print the code."""
+    if accounts_on() and not accounts.admin_emails_configured() and not db.list_admins():
         logger.warning("No administrator has claimed this server yet. Sign in, open Settings, choose "
                        f"'Administer this server', and enter: {admin_setup_code()}")
 
@@ -2797,6 +2802,8 @@ class AdminClaimRequest(BaseModel):
 
 @app.post("/api/admin/claim")
 def claim_admin(req: AdminClaimRequest, request: Request, user_id: str = Depends(account_user)):
+    if accounts.admin_emails_configured():
+        raise HTTPException(status_code=403, detail="Administrator access is restricted to configured admin email addresses.")
     _limit(request, "admin-claim", 5, 600)
     if not hmac.compare_digest(req.code.strip().lower().encode(), admin_setup_code().lower().encode()):
         raise HTTPException(status_code=403, detail="That code is not right. It is in the server's log, printed when it starts.")

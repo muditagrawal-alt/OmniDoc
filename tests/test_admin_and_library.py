@@ -41,6 +41,30 @@ def test_the_setup_code_makes_an_account_the_administrator(hosted):
     assert any(n["title"] == "Tables tab" and n["kind"] == "announcement" for n in notices)
 
 
+def test_configured_admin_emails_override_setup_code_and_db_flags(hosted, monkeypatch):
+    from test_account_security import email_sign_in
+    _, db_admin, _ = signup("DbAdmin")
+    assert client.post("/api/admin/claim", headers=db_admin, json={"code": server.admin_setup_code()}).status_code == 200
+    assert _me(db_admin)["admin"] is True
+
+    monkeypatch.setenv("OMNIDOC_ADMIN_EMAILS", "muditagrawal03@gmail.com")
+    monkeypatch.setenv("OMNIDOC_ADMIN_TWO_STEP", "0")
+    assert client.get("/api/auth/methods").json()["admin_claim"] is False
+
+    # Previously claimed DB flag and setup-code claiming are rejected once OMNIDOC_ADMIN_EMAILS is set.
+    assert _me(db_admin)["admin"] is False
+    assert client.get("/api/admin/overview", headers=db_admin).status_code == 403
+    _, other, _ = signup("Other")
+    assert client.post("/api/admin/claim", headers=other, json={"code": server.admin_setup_code()}).status_code == 403
+
+    owner_headers = {"X-OmniDoc-Token": email_sign_in(hosted, "muditagrawal03@gmail.com").json()["token"]}
+    other_email_headers = {"X-OmniDoc-Token": email_sign_in(hosted, "visitor@example.com").json()["token"]}
+    assert _me(owner_headers)["admin"] is True
+    assert _me(other_email_headers)["admin"] is False
+    assert client.get("/api/admin/overview", headers=owner_headers).status_code == 200
+    assert client.get("/api/admin/overview", headers=other_email_headers).status_code == 403
+
+
 def test_api_tokens_sign_in_until_revoked(hosted):
     _, headers, _ = signup("Asha")
     made = client.post("/api/account/tokens", headers=headers, json={"name": "Claude Code"})

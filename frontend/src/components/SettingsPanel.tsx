@@ -49,8 +49,14 @@ interface SettingsPanelProps extends CostContext {
   unreadNotices: number;
   onSignOut: () => void;
   onOpenProfile: () => void;
-  /** Opens the Admin page: the overview for an administrator, the setup-code form for anyone else. */
+  /** Whether the signed-in user may open the Admin view. */
+  admin?: boolean;
+  /** Whether a non-admin user may claim admin with the setup code. */
+  canClaimAdmin?: boolean;
+  /** Opens the Admin page: the overview for an administrator, the setup-code form when claimable. */
   onOpenAdmin: () => void;
+  /** Returns to the product landing page (hosted mode). */
+  onOpenLanding?: () => void;
   chatCount: number;
   onClearChats: () => Promise<void>;
 }
@@ -264,9 +270,9 @@ export function SettingsPanel(props: SettingsPanelProps) {
                   <Bell size={15} strokeWidth={1.75} /> Notifications{props.unreadNotices > 0 ? ` (${props.unreadNotices} new)` : ''}
                 </button>
               )}
-              {accountsMode && user && !guest && (
+              {accountsMode && user && !guest && (props.admin || props.canClaimAdmin) && (
                 <button type="button" className="btn btn-secondary" onClick={() => { onClose(); props.onOpenAdmin(); }}>
-                  <ShieldUser size={15} strokeWidth={1.75} /> {user.admin ? 'Admin' : 'Administer this server…'}
+                  <ShieldUser size={15} strokeWidth={1.75} /> {props.admin ? 'Admin' : 'Administer this server…'}
                 </button>
               )}
               {!accountsMode && !user && (
@@ -341,6 +347,11 @@ export function SettingsPanel(props: SettingsPanelProps) {
               it came from.
             </p>
             <div className={styles.actions}>
+              {accountsMode && props.onOpenLanding && (
+                <button type="button" className="btn btn-secondary" onClick={() => { onClose(); props.onOpenLanding?.(); }}>
+                  <ExternalLink size={15} strokeWidth={1.75} /> Product page
+                </button>
+              )}
               <a className="btn btn-secondary" href={REPO} target="_blank" rel="noreferrer">
                 <ExternalLink size={15} strokeWidth={1.75} /> Source code
               </a>

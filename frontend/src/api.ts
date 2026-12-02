@@ -35,6 +35,8 @@ export interface AuthMethods {
   password?: boolean;
   /** "Try it without signing in": a read-only guest session on the sample library */
   demo?: boolean;
+  /** false when OMNIDOC_ADMIN_EMAILS restricts admin access by email */
+  admin_claim?: boolean;
 }
 
 export interface FeedbackItem {
@@ -704,6 +706,10 @@ class OmniDocApiClient {
     }
   }
 
+  hasToken(): boolean {
+    return !!this.token;
+  }
+
   setToken(token: string | null) {
     this.token = token;
     try {
@@ -745,15 +751,30 @@ class OmniDocApiClient {
     return err;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}, fallback = 'Request failed'): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}, fallback = 'Request failed', timeoutMs?: number): Promise<T> {
+    const ctrl = timeoutMs ? new AbortController() : null;
+    const timer = ctrl ? window.setTimeout(() => ctrl.abort(), timeoutMs) : 0;
+    const upstream = init.signal;
+    const onAbort = () => ctrl?.abort();
+    if (ctrl && upstream) {
+      if (upstream.aborted) ctrl.abort();
+      else upstream.addEventListener('abort', onAbort, { once: true });
+    }
     let res: Response;
     try {
       res = await fetch(`${API_BASE}${path}`, {
         ...init,
+        signal: ctrl ? ctrl.signal : init.signal,
         headers: { ...this.headers(!(init.body instanceof FormData)), ...(init.headers || {}) },
       });
-    } catch {
+    } catch (err) {
+      if ((err as Error).name === 'AbortError' && !upstream?.aborted) {
+        throw new ApiError('The OmniDoc server took too long to respond.', 504);
+      }
       throw new ApiError('Cannot reach the OmniDoc server. Is it running on port 8000?', 0);
+    } finally {
+      if (timer) window.clearTimeout(timer);
+      if (ctrl && upstream) upstream.removeEventListener('abort', onAbort);
     }
     if (!res.ok) throw await this.failed(res, fallback);
     return res.json() as Promise<T>;
@@ -766,11 +787,7 @@ class OmniDocApiClient {
   onKeyRequired: ((message: string) => void) | null = null;
 
   async authMethods(): Promise<AuthMethods> {
-    try {
-      return await this.request<AuthMethods>('/api/auth/methods');
-    } catch {
-      return { accounts: false, email: false, google: false, github: false };
-    }
+    return this.request<AuthMethods>('/api/auth/methods', {}, 'Could not reach the OmniDoc server', 8000);
   }
 
   async requestCode(email: string): Promise<void> {
@@ -1068,12 +1085,15 @@ class OmniDocApiClient {
   async getMe(): Promise<User | null> {
     if (!this.token) return null;
     try {
-      const data = await this.request<{ user: User }>('/api/auth/me');
+      const data = await this.request<{ user: User }>('/api/auth/me', {}, 'Could not verify your session', 8000);
       this.syncMediaCookie();
       return data.user;
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) this.setToken(null);
-      return null;
+      if (err instanceof ApiError && err.status === 401) {
+        this.setToken(null);
+        return null;
+      }
+      throw err;
     }
   }
 

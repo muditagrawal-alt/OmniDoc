@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { MotionConfig, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { ArrowRight, Languages } from 'lucide-react';
 import type { AuthMethods } from '../api';
@@ -8,9 +8,7 @@ import { ChromaWaves } from '../components/backgrounds/ChromaWaves';
 import { BrandMark } from '../components/BrandMark';
 import { ThemeSwitch } from '../components/ThemeSwitch';
 import LiquidChrome from '../components/reactbits/LiquidChrome';
-import Threads from '../components/reactbits/Threads';
 import RotatingText from '../components/reactbits/RotatingText';
-import CardSwap from '../components/reactbits/CardSwap';
 import CountUp from '../components/reactbits/CountUp';
 import LogoLoop from '../components/reactbits/LogoLoop';
 import AnswerStory from './AnswerStory';
@@ -20,8 +18,16 @@ import { MaskedWords, Reveal, RiseHeading, ScrollProgress, ScrollWords, StackCar
 import { EASE, group, rise, usePageScroll, wordRise } from './motion';
 import styles from './Landing.module.css';
 
+const Threads = lazy(() => import('../components/reactbits/Threads'));
+const CardSwap = lazy(() => import('../components/reactbits/CardSwap'));
+
 interface LandingProps {
   methods: AuthMethods;
+  methodsLoading?: boolean;
+  backendError?: string | null;
+  onRetryConnection?: () => void;
+  signedIn?: boolean;
+  onOpenApp?: () => void;
   onSignIn: (step: 'start' | 'signup') => void;
   onTryDemo: () => void;
   demoBusy?: boolean;
@@ -111,10 +117,15 @@ function Waves({ dark }: { dark: boolean }) {
     return Math.min(1, Math.max(0, (y - vh * 0.55) / (vh * 0.45)));
   });
   const [on, setOn] = useState(false);
-  useMotionValueEvent(opacity, 'change', (v) => setOn(v > 0.01));
+  const [mounted, setMounted] = useState(false);
+  useMotionValueEvent(opacity, 'change', (v) => {
+    const active = v > 0.01;
+    setOn(active);
+    if (active && !mounted) setMounted(true);
+  });
   return (
     <motion.div className={styles.waves} style={{ opacity }} aria-hidden="true">
-      <ChromaWaves dark={dark} accent={settings.accent} still={!!still} active={on} />
+      {mounted && <ChromaWaves dark={dark} accent={settings.accent} still={!!still} active={on} />}
     </motion.div>
   );
 }
@@ -140,7 +151,7 @@ function useActiveSection(ids: string[]) {
   return active;
 }
 
-function Nav({ methods, onSignIn, onTryDemo, demoBusy }: Omit<LandingProps, 'demoError'>) {
+function Nav({ methods, signedIn, onOpenApp, onSignIn, onTryDemo, demoBusy }: Omit<LandingProps, 'demoError' | 'backendError' | 'onRetryConnection' | 'methodsLoading'>) {
   const { scrollY } = useScroll();
   const [hidden, setHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -174,9 +185,15 @@ function Nav({ methods, onSignIn, onTryDemo, demoBusy }: Omit<LandingProps, 'dem
         </nav>
         <div className={styles.navActions}>
           <ThemeSwitch />
-          <button type="button" className="btn btn-ghost" onClick={() => onSignIn('start')}>Sign in</button>
-          {methods.demo && (
-            <button type="button" className="btn btn-primary" onClick={onTryDemo} disabled={demoBusy}>Try the demo</button>
+          {signedIn && onOpenApp ? (
+            <button type="button" className="btn btn-primary" onClick={onOpenApp}>Open OmniDoc</button>
+          ) : (
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => onSignIn('start')}>Sign in</button>
+              {methods.demo && (
+                <button type="button" className="btn btn-primary" onClick={onTryDemo} disabled={demoBusy}>Try the demo</button>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -184,8 +201,8 @@ function Nav({ methods, onSignIn, onTryDemo, demoBusy }: Omit<LandingProps, 'dem
   );
 }
 
-function Hero({ primary, secondary, demoError, dark }: {
-  primary: ReactNode; secondary: ReactNode; demoError?: string | null; dark: boolean;
+function Hero({ primary, secondary, demoError, backendError, onRetryConnection, dark }: {
+  primary: ReactNode; secondary: ReactNode; demoError?: string | null; backendError?: string | null; onRetryConnection?: () => void; dark: boolean;
 }) {
   const still = useReducedMotion();
   const { scrollY } = useScroll();
@@ -233,6 +250,16 @@ function Hero({ primary, secondary, demoError, dark }: {
               {secondary}
             </motion.div>
             {demoError && <p role="alert" className={styles.error}>{demoError}</p>}
+            {backendError && (
+              <div role="status" className={styles.offlineBanner}>
+                <span>The OmniDoc backend server is currently unreachable. Sign-in and the live demo will resume once it is back online.</span>
+                {onRetryConnection && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={onRetryConnection}>
+                    Retry connection
+                  </button>
+                )}
+              </div>
+            )}
           </motion.div>
         </motion.div>
 
@@ -363,8 +390,10 @@ function Final({ demo, primary, secondary, dark }: { demo: boolean; primary: Rea
   return (
     <motion.section ref={ref} className={styles.final} aria-labelledby="final-title" style={still ? undefined : { clipPath }}>
       <div className={styles.finalThreads} aria-hidden="true">
-        <Threads color={dark ? '#4589ff' : '#0f62fe'} amplitude={1} distance={0.1} enableMouseInteraction={!still}
-          paused={!!still || !near} opacity={dark ? 0.55 : 0.4} />
+        <Suspense fallback={null}>
+          <Threads color={dark ? '#4589ff' : '#0f62fe'} amplitude={1} distance={0.1} enableMouseInteraction={!still}
+            paused={!!still || !near} opacity={dark ? 0.55 : 0.4} />
+        </Suspense>
       </div>
       <div className={styles.finalText}>
         <RiseHeading id="final-title" className={styles.h2} text="Try it on the sample library" />
@@ -381,15 +410,17 @@ function Final({ demo, primary, secondary, dark }: { demo: boolean; primary: Rea
         </Reveal>
       </div>
       <Reveal className={styles.finalSwap} x={80} y={0} amount={0.3}>
-        <CardSwap items={SCREENS} width={520} height={325} cardDistance={44} verticalDistance={50} delay={4200}
-          autoplay={!still} pauseOnHover theme={dark ? 'dark' : 'light'} cardRadius={14} skewAmount={2} />
+        <Suspense fallback={null}>
+          <CardSwap items={SCREENS} width={520} height={325} cardDistance={44} verticalDistance={50} delay={4200}
+            autoplay={!still} pauseOnHover theme={dark ? 'dark' : 'light'} cardRadius={14} skewAmount={2} />
+        </Suspense>
       </Reveal>
     </motion.section>
   );
 }
 
 /** The product page signed-out visitors see first, told as one scroll: what OmniDoc does, then sign-in or the demo. */
-export default function Landing({ methods, onSignIn, onTryDemo, demoBusy, demoError }: LandingProps) {
+export default function Landing({ methods, methodsLoading = false, backendError, onRetryConnection, signedIn = false, onOpenApp, onSignIn, onTryDemo, demoBusy, demoError }: LandingProps) {
   const { resolved } = useTheme();
   const dark = resolved === 'dark';
   const canSignUp = !!methods.passkey || !!methods.password;
@@ -399,8 +430,12 @@ export default function Landing({ methods, onSignIn, onTryDemo, demoBusy, demoEr
     document.title = 'OmniDoc · Ask your documents, check every answer';
   }, []);
 
-  const primary = methods.demo ? (
-    <button type="button" className={`btn btn-primary ${styles.cta}`} onClick={onTryDemo} disabled={demoBusy}>
+  const primary = signedIn && onOpenApp ? (
+    <button type="button" className={`btn btn-primary ${styles.cta}`} onClick={onOpenApp}>
+      Open OmniDoc <ArrowRight size={16} strokeWidth={1.75} />
+    </button>
+  ) : methods.demo ? (
+    <button type="button" className={`btn btn-primary ${styles.cta}`} onClick={onTryDemo} disabled={demoBusy || !!backendError}>
       {demoBusy ? <span className="spinner" /> : null} Try the demo <ArrowRight size={16} strokeWidth={1.75} />
     </button>
   ) : (
@@ -408,8 +443,8 @@ export default function Landing({ methods, onSignIn, onTryDemo, demoBusy, demoEr
       Get started <ArrowRight size={16} strokeWidth={1.75} />
     </button>
   );
-  const secondary = (
-    <button type="button" className={`btn btn-secondary ${styles.cta}`} onClick={() => onSignIn(canSignUp ? 'signup' : 'start')}>
+  const secondary = signedIn ? null : (
+    <button type="button" className={`btn btn-secondary ${styles.cta}`} onClick={() => onSignIn(canSignUp || methodsLoading ? 'signup' : 'start')}>
       {canSignUp ? 'Create a free account' : 'Sign in'}
     </button>
   );
@@ -420,10 +455,10 @@ export default function Landing({ methods, onSignIn, onTryDemo, demoBusy, demoEr
         <ScrollProgress />
         <Waves dark={dark} />
         <a className={styles.skip} href="#main">Skip to content</a>
-        <Nav methods={methods} onSignIn={onSignIn} onTryDemo={onTryDemo} demoBusy={demoBusy} />
+        <Nav methods={methods} signedIn={signedIn} onOpenApp={onOpenApp} onSignIn={onSignIn} onTryDemo={onTryDemo} demoBusy={demoBusy} />
 
         <main id="main">
-          <Hero primary={primary} secondary={secondary} demoError={demoError} dark={dark} />
+          <Hero primary={primary} secondary={secondary} demoError={demoError} backendError={backendError} onRetryConnection={onRetryConnection} dark={dark} />
 
           <Reveal className={styles.loops} y={24}>
             <section aria-labelledby="languages-title" className={styles.loopsInner}>

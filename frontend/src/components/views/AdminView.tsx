@@ -11,6 +11,8 @@ import styles from './views.module.css';
 interface AdminViewProps {
   user: User | null;
   accountsMode: boolean;
+  allowedAdmin?: boolean;
+  allowClaim?: boolean;
   sidebarOpen: boolean;
   onOpenSidebar: () => void;
   /** Reloads the signed-in user after the role is claimed. */
@@ -143,11 +145,11 @@ function FeedbackList({ nonce }: { nonce: number }) {
 }
 
 /** The administrator's view of the server: usage, health, the default model and announcements. */
-export function AdminView({ user, accountsMode, sidebarOpen, onOpenSidebar, onBecameAdmin }: AdminViewProps) {
+export function AdminView({ user, accountsMode, allowedAdmin, allowClaim = false, sidebarOpen, onOpenSidebar, onBecameAdmin }: AdminViewProps) {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
-  const admin = !accountsMode || !!user?.admin;
+  const admin = allowedAdmin ?? (!accountsMode || !!user?.admin);
 
   useEffect(() => {
     if (!admin) return;
@@ -162,7 +164,11 @@ export function AdminView({ user, accountsMode, sidebarOpen, onOpenSidebar, onBe
     return (
       <ViewFrame title="Admin" description="Run this server: usage, health, the default model and announcements to every account."
         sidebarOpen={sidebarOpen} onOpenSidebar={onOpenSidebar}>
-        {user?.kind === 'guest' ? <p className={styles.note}>Sign in with an account to administer this server.</p> : <ClaimForm onDone={onBecameAdmin} />}
+        {user?.kind === 'guest' || !allowClaim ? (
+          <p className={styles.note}>Administrator access is restricted to authorized administrator accounts.</p>
+        ) : (
+          <ClaimForm onDone={onBecameAdmin} />
+        )}
       </ViewFrame>
     );
   }

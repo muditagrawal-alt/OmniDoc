@@ -246,7 +246,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(({ customClass, classN
 ));
 Card.displayName = 'Card';
 
-const ItemCard = ({ item }: { item: CardSwapItem }) => (
+const ItemCard = ({ item, index }: { item: CardSwapItem; index: number }) => (
   <Card>
     <div className="card-swap-item">
       {(item.icon || item.title) && (
@@ -257,7 +257,8 @@ const ItemCard = ({ item }: { item: CardSwapItem }) => (
       )}
       {item.image && (
         <div className="card-swap-media">
-          <img src={item.image} alt={item.alt ?? item.title ?? ''} draggable={false} />
+          <img src={item.image} alt={item.alt ?? item.title ?? ''} draggable={false} loading="lazy" decoding="async"
+            fetchPriority={index === 0 ? undefined : 'low'} />
         </div>
       )}
     </div>
@@ -305,7 +306,7 @@ const CardSwap = forwardRef<CardSwapHandle, CardSwapProps>(
       const custom = Children.toArray(children).filter(isValidElement);
       if (custom.length) return custom;
       return (items?.length ? items : DEFAULT_ITEMS).map((item, index) => (
-        <ItemCard key={`${item.title ?? 'card'}-${index}`} item={item} />
+        <ItemCard key={`${item.title ?? 'card'}-${index}`} item={item} index={index} />
       ));
     }, [children, items]);
     const count = cards.length;

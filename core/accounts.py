@@ -103,6 +103,11 @@ def is_admin(email: Optional[str]) -> bool:
     return bool(email) and email.lower() in _env_list("OMNIDOC_ADMIN_EMAILS")
 
 
+def admin_emails_configured() -> bool:
+    """True when OMNIDOC_ADMIN_EMAILS is configured, restricting admin access to those emails."""
+    return bool(_env_list("OMNIDOC_ADMIN_EMAILS"))
+
+
 def allowed(email: str) -> bool:
     """Whether an address may sign in: everyone, or the listed addresses and @domains."""
     rules = _env_list("OMNIDOC_ALLOWED_EMAILS")
@@ -335,7 +340,8 @@ def methods() -> Dict[str, Any]:
     return {"accounts": enabled(), "email": enabled() and email_configured(),
             "google": enabled() and bool(oauth_credentials("google")),
             "github": enabled() and bool(oauth_credentials("github")),
-            "passkey": passkeys.enabled(), "password": passwords_enabled(), "demo": demo_enabled()}
+            "passkey": passkeys.enabled(), "password": passwords_enabled(), "demo": demo_enabled(),
+            "admin_claim": enabled() and not admin_emails_configured()}
 
 
 def passwords_enabled() -> bool:
